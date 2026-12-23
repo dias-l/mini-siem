@@ -25,14 +25,15 @@ def _valid_ip(value: str) -> bool:
 
 
 def _valid_port(value: str) -> bool:
-    return value.isdigit() and 0 <= int(value) <= 65535
+    # isdecimal refuse « ² », que isdigit accepte et que int() ne sait pas lire
+    return value.isdecimal() and len(value) <= 5 and int(value) <= 65535
 
 
 def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
     events: list[Event] = []
     stats = SourceStats(source="firewall")
 
-    with open(path, encoding="utf-8", errors="replace", newline="") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             stats.lines_read += 1
             raw = line.rstrip("\n")

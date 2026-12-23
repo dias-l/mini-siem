@@ -7,7 +7,8 @@ Commandes :
     python main.py run         les trois étapes à la suite
     python main.py dashboard   lance le tableau de bord web
 
-Les étapes detect / report / dashboard arriveront aux lots suivants.
+``run`` repart d'une base vide : seuls les logs présents sont analysés.
+``ingest``, utilisé seul, garde la base et n'y ajoute que les nouvelles lignes.
 """
 from __future__ import annotations
 
@@ -45,12 +46,15 @@ def print_summary(stats_list: list[SourceStats]) -> None:
     print(f"{'TOTAL':<10}{totals[0]:>8}{totals[1]:>12}{totals[2]:>10}{totals[3]:>12}")
 
 
-def cmd_ingest(config: Config) -> None:
+def cmd_ingest(config: Config, reset: bool = False) -> None:
     events, stats = parse_all(config)
     print_summary(stats)
     print(f"\n{len(events)} événements normalisés.")
 
     with Storage(config.path("database")) as store:
+        if reset:
+            store.clear_events()
+            print("Base vidée avant l'analyse.")
         inserted = store.insert_events(events)
         total = sum(store.count_events_by_source().values())
     print(f"{inserted} nouveaux événements stockés "
@@ -78,7 +82,9 @@ def cmd_report(config: Config) -> None:
 
 
 def cmd_run(config: Config) -> None:
-    cmd_ingest(config)
+    # Base vidée d'abord : si les logs ont été remplacés, les événements des
+    # anciens logs fausseraient les alertes.
+    cmd_ingest(config, reset=True)
     print()
     cmd_detect(config)
     print()

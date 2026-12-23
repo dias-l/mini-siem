@@ -104,9 +104,24 @@ def test_r3_detects_sqli(config):
     assert len(alerts) == 1 and alerts[0].category == "sqli"
 
 
+@pytest.mark.parametrize("url", [
+    "/p?id=1 UNION ALL SELECT pw FROM u",
+    "/p?id=1 OR 2=2",
+    '/p?id=1" OR "1"="1',
+])
+def test_r3_detects_sqli_variants(config, url):
+    """L'énoncé vise les conditions « du type » OR 1=1, pas ce seul texte."""
+    alerts = rules.detect_r3([web("7.7.7.7", 0, url)], config)
+    assert [a.category for a in alerts] == ["sqli"]
+
+
 def test_r3_legitimate_words_no_false_positive(config):
     """Des mots comme union/select/script dans une URL légitime ne déclenchent pas."""
-    urls = ["/union-jack", "/products?sort=select", "/scripts/app.js", "/or-else"]
+    urls = [
+        "/union-jack", "/products?sort=select", "/scripts/app.js", "/or-else",
+        "/search?q=union+all+stars", "/search?q=4+or+5&page=2",
+        '/search?q="red"+or+"blue"&page=2',
+    ]
     events = [web("7.7.7.7", i, u) for i, u in enumerate(urls)]
     assert rules.detect_r3(events, config) == []
 

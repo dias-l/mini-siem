@@ -34,7 +34,7 @@ python main.py detect
 # 3. Export des alertes vers output/alertes.json
 python main.py report
 
-# Les trois étapes à la suite
+# Les trois étapes à la suite, en repartant d'une base vide
 python main.py run
 
 # Tableau de bord web (http://127.0.0.1:5000)
@@ -45,10 +45,22 @@ Les logs sont lus dans `data/logs/` et `data/threat_intel/`.
 La configuration (seuils, fenêtres, signatures, liste blanche) se trouve dans
 `config.yaml`.
 
+### Analyser d'autres logs
+
+Remplacer les fichiers de `data/logs/` en gardant leurs noms, puis lancer
+`python main.py run` : la base `siem.db` est vidée avant l'analyse.
+
+`ingest`, lancé seul, garde les événements déjà en base et n'ajoute que les
+nouveaux. Pour repartir de zéro avec les commandes séparées, supprimer d'abord
+`siem.db`.
+
+`auth.log` ne donne ni l'année ni le fuseau horaire. Si les logs ne datent pas
+de 2026 ou ne sont pas en UTC+2, adapter la section `parsing` de `config.yaml`.
+
 ## Tests
 
 ```bash
-pytest          # 50 tests (analyseurs, stockage, règles, corrélation, dashboard)
+pytest   # 75 tests (analyseurs, stockage, règles, corrélation, site, commandes)
 ```
 
 ## Analyse de sensibilité des seuils

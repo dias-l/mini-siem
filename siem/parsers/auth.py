@@ -1,7 +1,7 @@
 """Analyseur de ``auth.log`` (SSH et sudo).
 
 Une ligne est corrompue si elle ne commence pas par
-``Mois Jour HH:MM:SS machine processus:``.
+``Mois Jour HH:MM:SS machine processus:``, ou si sa date n'existe pas.
 
 Événements produits :
 * ``ssh_failed``   : ``Failed password for [invalid user] <user> from <ip> ...``
@@ -21,17 +21,21 @@ from ..config import Config
 from ..models import Event, SourceStats
 
 # Préfixe syslog : mois, jour (1 ou 2 chiffres), heure, machine, processus[pid]:
+# Le nom du processus va jusqu'au premier « [ » ou « : ». Il peut donc contenir
+# un tiret ou une barre, comme systemd-logind ou postfix/smtpd.
 _PREFIX = re.compile(
     r"^(?P<mon>[A-Z][a-z]{2})\s+(?P<day>\d{1,2})\s+(?P<time>\d{2}:\d{2}:\d{2})\s+"
-    r"(?P<host>\S+)\s+(?P<proc>\w+)(?:\[\d+\])?:\s*(?P<msg>.*)$"
+    r"(?P<host>\S+)\s+(?P<proc>[^\s\[:]+)(?:\[\d+\])?:\s*(?P<msg>.*)$"
 )
 
 # L'optionnel « invalid user » couvre les deux variantes du même échec.
 _FAILED = re.compile(
-    r"^Failed password for (?:invalid user )?(?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)"
+    r"^Failed password for (?:invalid user )?(?P<user>\S+) "
+    r"from (?P<ip>\S+) port (?P<port>\d{1,5})\b"
 )
 _ACCEPT = re.compile(
-    r"^Accepted \S+ for (?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)"
+    r"^Accepted \S+ for (?P<user>\S+) "
+    r"from (?P<ip>\S+) port (?P<port>\d{1,5})\b"
 )
 _SUDO = re.compile(r"^(?P<user>\S+)\s*:.*?COMMAND=(?P<cmd>.*)$")
 
@@ -56,9 +60,14 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
                 continue
 
             proc, msg = m.group("proc"), m.group("msg")
-            ts = timeutils.parse_syslog_time(
-                m.group("mon"), m.group("day"), m.group("time"), year, offset
-            )
+            try:
+                ts = timeutils.parse_syslog_time(
+                    m.group("mon"), m.group("day"), m.group("time"),
+                    year, offset,
+                )
+            except (KeyError, ValueError):  # mois inconnu, « Oct 32 », 25 h...
+                stats.corrupted += 1
+                continue
             host = m.group("host")
 
             if proc == "sshd":

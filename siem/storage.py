@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from collections import Counter
 from pathlib import Path
 
 from . import timeutils
@@ -100,8 +101,17 @@ class Storage:
             f"VALUES ({placeholders})"
         )
         rows = []
+        seen: Counter[str] = Counter()
         for e in events:
-            values = [_event_hash(e), timeutils.to_iso_z(e.timestamp)]
+            # Deux lignes strictement identiques sont deux événements : la 2e
+            # a la même empreinte, suivie de « -2 ». Ce rang est le même à
+            # chaque lecture du fichier : le relire n'ajoute rien (F3).
+            event_hash = _event_hash(e)
+            seen[event_hash] += 1
+            if seen[event_hash] > 1:
+                event_hash = f"{event_hash}-{seen[event_hash]}"
+
+            values = [event_hash, timeutils.to_iso_z(e.timestamp)]
             values += [getattr(e, name) for name in _EVENT_COLUMNS[1:]]
             rows.append(values)
 
@@ -109,6 +119,11 @@ class Storage:
         self.conn.executemany(sql, rows)
         self.conn.commit()
         return self.conn.total_changes - before
+
+    def clear_events(self) -> None:
+        """Vide la table des événements, avant d'analyser d'autres logs."""
+        self.conn.execute("DELETE FROM events")
+        self.conn.commit()
 
     def query_events(self, source=None, event_type=None, src_ip=None, limit=None):
         """Filtre les événements par source, type et IP (F4). Requête paramétrée."""

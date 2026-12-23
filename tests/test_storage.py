@@ -57,6 +57,21 @@ def test_full_reingest_is_idempotent(config, tmp_path):
         assert second == 0
 
 
+def test_identical_lines_are_all_kept(store):
+    """Deux lignes strictement identiques sont deux événements."""
+    assert store.insert_events([_event(raw="a"), _event(raw="a")]) == 2
+
+
+def test_reingesting_identical_lines_creates_no_duplicate(store):
+    """Le même fichier relu n'ajoute rien, même s'il contient des lignes
+    identiques. S'il s'allonge, seule la nouvelle ligne est ajoutée."""
+    events = [_event(raw="a"), _event(raw="a")]
+    store.insert_events(events)
+    assert store.insert_events(events) == 0
+    assert store.insert_events(events + [_event(raw="a")]) == 1
+    assert store.count_events_by_source() == {"ssh": 3}
+
+
 # --- Filtres de consultation (F4) ----------------------------------------
 
 def test_query_events_filters(store):

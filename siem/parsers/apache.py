@@ -2,9 +2,9 @@
 
 Format : ``ip - user [date] "méthode url protocole" statut octets "ref" "ua"``
 
-Une ligne est corrompue si elle ne respecte pas le format combined, ou si sa
-requête ne contient pas exactement trois éléments (méthode, URL, protocole) —
-par exemple une requête réduite à ``"-"``.
+Une ligne est corrompue si elle ne respecte pas le format combined, si sa date
+n'existe pas, ou si sa requête ne contient pas exactement trois éléments
+(méthode, URL, protocole) — par exemple une requête réduite à ``"-"``.
 
 L'URL est conservée **encodée**, telle qu'elle figure dans le log ; elle sera
 décodée plus tard par la règle R3.
@@ -24,9 +24,12 @@ from ..models import Event, SourceStats
 # évite de rejeter à tort une ligne valide (et empêche un attaquant de masquer sa
 # requête via un User-Agent ou un Referer piégé).
 _QUOTED = r'(?:[^"\\]|\\.)*'
+
+# Taille : 18 chiffres au plus, car SQLite ne sait pas ranger un nombre géant.
 _COMBINED = re.compile(
     rf'^(?P<ip>\S+) \S+ \S+ \[(?P<date>[^\]]+)\] "(?P<request>{_QUOTED})" '
-    rf'(?P<status>\d{{3}}) (?P<bytes>\d+|-) "(?P<referer>{_QUOTED})" "(?P<ua>{_QUOTED})"$'
+    rf'(?P<status>\d{{3}}) (?P<bytes>\d{{1,18}}|-) '
+    rf'"(?P<referer>{_QUOTED})" "(?P<ua>{_QUOTED})"$'
 )
 
 
@@ -53,10 +56,15 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
                 continue
             method, url, _protocol = parts
 
+            try:
+                ts = timeutils.parse_apache_time(m.group("date"))
+            except (KeyError, ValueError, OverflowError):  # « 32/Oct/2026 »...
+                stats.corrupted += 1
+                continue
+
             byte_field = m.group("bytes")
             events.append(Event(
-                timestamp=timeutils.parse_apache_time(m.group("date")),
-                source="web", event_type="web_request", raw=raw,
+                timestamp=ts, source="web", event_type="web_request", raw=raw,
                 src_ip=m.group("ip"),
                 http_method=method, url=url,
                 http_status=int(m.group("status")),

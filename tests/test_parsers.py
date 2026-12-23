@@ -110,3 +110,69 @@ def test_apache_escaped_quotes_in_user_agent(config, tmp_path):
     events, stats = apache.parse(log, config)
     assert stats.events == 1 and stats.corrupted == 0
     assert events[0].http_method == "GET" and events[0].url == "/x"
+
+
+# --- Cas limites : logs d'une autre machine (F1, NF7) ---------------------
+
+@pytest.mark.parametrize(
+    "date", ["Oct 32 08:14:03", "Oct 12 25:14:03", "Foo 12 08:14:03"]
+)
+def test_auth_impossible_date_is_corrupted(config, tmp_path, date):
+    """Une date qui n'existe pas est comptée, puis la lecture continue."""
+    rest = "srv sshd[1]: Failed password for root from 192.0.2.1 port 5 ssh2\n"
+    log = tmp_path / "auth.log"
+    log.write_text(f"{date} {rest}Oct 12 08:14:03 {rest}", encoding="utf-8")
+    events, stats = auth.parse(log, config)
+    assert (len(events), stats.corrupted) == (1, 1)
+
+
+@pytest.mark.parametrize("date", [
+    "32/Oct/2026:15:21:33 +0200",
+    "12/Oct/2026:25:21:33 +0200",
+    "12/Foo/2026:15:21:33 +0200",
+    "01/Jan/0001:00:00:00 +0200",       # tombe avant l'an 1 une fois en UTC
+])
+def test_apache_impossible_date_is_corrupted(config, tmp_path, date):
+    """Une date qui n'existe pas est comptée, puis la lecture continue."""
+    rest = '"GET / HTTP/1.1" 200 5 "-" "Mozilla/5.0"\n'
+    log = tmp_path / "access.log"
+    log.write_text(
+        f"192.0.2.1 - - [{date}] {rest}"
+        f"192.0.2.1 - - [12/Oct/2026:15:21:33 +0200] {rest}",
+        encoding="utf-8",
+    )
+    events, stats = apache.parse(log, config)
+    assert (len(events), stats.corrupted) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    "process", ["systemd-logind[412]", "postfix/smtpd[9]", "dbus-daemon"]
+)
+def test_auth_compound_process_name_is_ignored(config, tmp_path, process):
+    """Un nom de programme avec « - » ou « / » est valide : la ligne est
+    ignorée, pas comptée comme corrompue."""
+    line = f"Oct 12 09:00:00 srv {process}: message\n"
+    log = tmp_path / "auth.log"
+    log.write_text(line, encoding="utf-8")
+    events, stats = auth.parse(log, config)
+    assert (len(events), stats.ignored, stats.corrupted) == (0, 1, 0)
+
+
+def test_auth_line_without_process_is_corrupted(config, tmp_path):
+    """Sans « processus: » après la machine, la ligne reste corrompue."""
+    log = tmp_path / "auth.log"
+    log.write_text("Oct 12 09:00:00 srv message\n", encoding="utf-8")
+    _, stats = auth.parse(log, config)
+    assert stats.corrupted == 1
+
+
+def test_firewall_windows_line_endings(config, tmp_path):
+    """Un fichier enregistré sous Windows (\\r\\n) est lu normalement."""
+    log = tmp_path / "firewall.csv"
+    log.write_bytes(
+        b"timestamp,action,protocol,src_ip,src_port,dst_ip,dst_port,bytes\r\n"
+        b"2026-10-12T06:00:12Z,DENY,TCP,192.0.2.1,44321,10.0.1.10,22,60\r\n"
+    )
+    events, stats = firewall.parse(log, config)
+    assert (len(events), stats.corrupted) == (1, 0)
+    assert events[0].raw.endswith(",60")          # sans le saut de ligne

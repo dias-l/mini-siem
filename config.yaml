@@ -48,9 +48,10 @@ correlation:
 # légitimes comme "union", "select" ou "script".
 signatures:
   sqli:
-    - "union\\s+select"
-    - "\\bor\\b\\s+1\\s*=\\s*1"
+    - "union\\s+(all\\s+)?select"
+    - "\\bor\\s+\\d+\\s*=\\s*\\d+"  # OR 1=1, OR 2=2...
     - "'\\s*or\\s*'"
+    - '"\s*or\s*"[^"]*"\s*='        # " OR "1"="1
     - "drop\\s+table"
     - "sleep\\s*\\(\\s*\\d+\\s*\\)"
   path_traversal:
