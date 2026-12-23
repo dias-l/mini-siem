@@ -12,8 +12,8 @@ env/
 output/*
 !output/alertes.json
 
-# Rapport PDF : ignoré tant qu'il n'est pas finalisé (L3)
-docs/rapport_technique.pdf
+# Rapport technique : ignoré tant qu'il n'est pas finalisé (L3)
+docs/rapport_technique.*
 
 # Cache Python
 __pycache__/
