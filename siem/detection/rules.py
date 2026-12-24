@@ -14,6 +14,8 @@ from .signatures import compile_signatures, match_categories
 
 
 def _group_by_ip(events: list[Event]) -> dict[str, list[Event]]:
+    # Un paquet d'événements par IP. Si on mélangeait tout, cinq personnes qui se
+    # trompent une fois de mot de passe ressembleraient à une attaque.
     groups: dict[str, list[Event]] = defaultdict(list)
     for e in events:
         groups[e.src_ip].append(e)
@@ -22,6 +24,8 @@ def _group_by_ip(events: list[Event]) -> dict[str, list[Event]]:
 
 def detect_r1(events: list[Event], config: Config) -> list[Alert]:
     """Force brute SSH : >= N ssh_failed depuis une même IP en fenêtre glissante."""
+    # Le seuil et la durée viennent de config.yaml, on peut donc les changer sans
+    # toucher au code. On garde les échecs SSH, puis on cherche les rafales par IP.
     cfg = config.rules["R1"]
     threshold, window = cfg["threshold"], cfg["window_seconds"]
     failed = [e for e in events if e.event_type == "ssh_failed"]
@@ -30,6 +34,8 @@ def detect_r1(events: list[Event], config: Config) -> list[Alert]:
     for ip, evs in _group_by_ip(failed).items():
         evs.sort(key=lambda e: e.timestamp)
         for burst in find_bursts(evs, window, lambda w: len(w) >= threshold):
+            # Une rafale donne une alerte, avec la date du premier et du
+            # dernier essai.
             alerts.append(Alert(
                 "R1", "HIGH", ip, burst[0].timestamp, burst[-1].timestamp,
                 len(burst), f"Force brute SSH depuis {ip}",
@@ -46,6 +52,8 @@ def detect_r2(events: list[Event], config: Config) -> list[Alert]:
     alerts: list[Alert] = []
     for ip, evs in _group_by_ip(denies).items():
         evs.sort(key=lambda e: e.timestamp)
+        # Les accolades font un ensemble, donc sans doublons : frapper 15 fois au
+        # port 22 ne compte que pour un seul port.
         meets = lambda w: len({e.dst_port for e in w}) >= distinct_ports
         for burst in find_bursts(evs, window, meets):
             alerts.append(Alert(
@@ -58,11 +66,13 @@ def detect_r2(events: list[Event], config: Config) -> list[Alert]:
 def detect_r3(events: list[Event], config: Config) -> list[Alert]:
     """Attaque web : URL décodée correspondant à une signature. Une alerte par
     couple (IP, catégorie)."""
+    # Pas de seuil ni de durée ici : une seule requête suspecte suffit.
     signatures = compile_signatures(config.signatures)
     web = [e for e in events if e.event_type == "web_request"]
 
     hits: dict[tuple[str, str], list[Event]] = defaultdict(list)
     for e in web:
+        # Une IP qui tente du SQL et du XSS aura deux alertes, une par type.
         for category in match_categories(e.url, signatures):
             hits[(e.src_ip, category)].append(e)
 
@@ -78,6 +88,8 @@ def detect_r3(events: list[Event], config: Config) -> list[Alert]:
 
 def detect_r4(events: list[Event], config: Config) -> list[Alert]:
     """Scan web : >= N réponses HTTP 404 depuis une même IP en fenêtre glissante."""
+    # Même méthode que R1, avec les pages introuvables. Beaucoup de 404 à la suite,
+    # c'est souvent quelqu'un qui teste des adresses au hasard.
     cfg = config.rules["R4"]
     threshold, window = cfg["threshold"], cfg["window_seconds"]
     not_found = [
@@ -99,6 +111,8 @@ def detect_r4(events: list[Event], config: Config) -> list[Alert]:
 def detect_r5(events: list[Event], threat_intel: dict[str, str]) -> list[Alert]:
     """Réputation d'IP : IP présente dans malicious_ips.csv, toutes sources
     confondues. Une alerte par IP."""
+    # On regarde tous les événements, même ceux qui ont été autorisés. Si l'IP est
+    # dans la liste des IP malveillantes, une seule ligne de log suffit.
     alerts: list[Alert] = []
     for ip, evs in _group_by_ip(events).items():
         if ip not in threat_intel:

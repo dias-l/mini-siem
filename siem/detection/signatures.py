@@ -15,6 +15,8 @@ from urllib.parse import unquote_plus
 
 
 def compile_signatures(sig_config: dict[str, list[str]]) -> dict[str, list[re.Pattern]]:
+    # On prépare les expressions une fois pour toutes, avant de parcourir les URL.
+    # IGNORECASE : UNION, Union et union sont détectés pareil.
     return {
         category: [re.compile(pattern, re.IGNORECASE) for pattern in patterns]
         for category, patterns in sig_config.items()
@@ -23,11 +25,15 @@ def compile_signatures(sig_config: dict[str, list[str]]) -> dict[str, list[re.Pa
 
 def decode_url(url: str) -> str:
     """Décode l'URL deux fois (charges éventuellement double-encodées)."""
+    # Exemple : %2527 devient %27, puis une apostrophe. Avec un seul décodage,
+    # l'attaquant passerait sous le radar en encodant deux fois.
     return unquote_plus(unquote_plus(url))
 
 
 def match_categories(url: str, signatures: dict[str, list[re.Pattern]]) -> set[str]:
     """Retourne l'ensemble des catégories dont au moins une signature matche."""
+    # search cherche n'importe où dans l'URL, et any s'arrête à la première
+    # signature trouvée.
     decoded = decode_url(url)
     return {
         category

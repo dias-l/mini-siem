@@ -18,6 +18,8 @@ def correlate_c1(
     """Compromission probable : une connexion SSH réussie, depuis la même IP
     qu'une alerte R1, entre le début de la rafale et 10 min après sa fin.
     Une alerte par couple (alerte R1, compte)."""
+    # Une force brute seule, c'est une tentative. Si une connexion réussit juste
+    # après depuis la même IP, le mot de passe a sûrement été trouvé.
     window_after = config.correlation["C1"]["window_after_seconds"]
 
     success_by_ip: dict[str, list[Event]] = defaultdict(list)
@@ -36,9 +38,12 @@ def correlate_c1(
         # Première connexion réussie par compte (last_seen = cette date).
         earliest_per_user: dict[str, Event] = {}
         for e in sorted(candidates, key=lambda e: e.timestamp):
+            # setdefault garde la première connexion du compte et ignore les
+            # suivantes.
             earliest_per_user.setdefault(e.user, e)
 
         for user, e in earliest_per_user.items():
+            # Le + 1 ajoute la connexion réussie aux essais ratés de la rafale.
             alerts.append(Alert(
                 "C1", "CRITICAL", r1.src_ip, r1.first_seen, e.timestamp,
                 r1.event_count + 1,
@@ -54,6 +59,8 @@ def correlate_c2(
     """Chaîne d'attaque : une alerte R3 depuis la même IP qu'une alerte R2,
     commençant entre le début du scan et 30 min après sa fin.
     Une seule alerte par scan."""
+    # L'attaquant cherche d'abord les ports ouverts (R2), puis s'en prend au site
+    # (R3). L'ordre compte : une attaque web faite avant le scan n'est pas reliée.
     window_after = config.correlation["C2"]["window_after_seconds"]
 
     r3_by_ip: dict[str, list[Alert]] = defaultdict(list)
@@ -71,6 +78,8 @@ def correlate_c2(
         if not matched:
             continue
 
+        # L'alerte couvre toute la chaîne, du début du scan à la dernière requête
+        # web suspecte.
         last_seen = max(a.last_seen for a in matched)
         event_count = r2.event_count + sum(a.event_count for a in matched)
         alerts.append(Alert(

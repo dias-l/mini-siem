@@ -6,6 +6,8 @@ from ..models import Event, SourceStats
 from . import apache, auth, firewall
 
 # (module analyseur, nom de fichier attendu dans data/logs/)
+# Pour ajouter une source de logs, on écrit un module avec une fonction parse()
+# et on l'ajoute à cette liste. Ensuite, il reste à créer les règles pour elle.
 _SOURCES = [
     (auth, "auth.log"),
     (apache, "apache_access.log"),
@@ -19,6 +21,8 @@ def parse_all(config: Config) -> tuple[list[Event], list[SourceStats]]:
     all_events: list[Event] = []
     all_stats: list[SourceStats] = []
 
+    # Les trois modules ont la même fonction parse() et renvoient la même chose,
+    # donc une seule boucle suffit pour tous.
     for module, filename in _SOURCES:
         events, stats = module.parse(logs_dir / filename, config)
         all_events.extend(events)

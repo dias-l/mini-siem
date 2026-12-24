@@ -34,6 +34,9 @@ _ALERT_COLUMNS = [
 
 def _event_hash(event: Event) -> str:
     """Empreinte stable d'un événement, pour la déduplication (F3)."""
+    # C'est un peu la carte d'identité de l'événement : on colle tous ses champs et
+    # on calcule le SHA-256. Mêmes champs, même empreinte. Le cas de deux lignes
+    # identiques dans un même fichier est traité dans insert_events.
     parts = [timeutils.to_iso_z(event.timestamp)]
     parts += [str(getattr(event, name)) for name in _EVENT_COLUMNS[1:]]
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
@@ -56,6 +59,8 @@ class Storage:
 
     # -- Schéma -------------------------------------------------------------
     def _create_schema(self) -> None:
+        # event_hash est UNIQUE : c'est la base elle-même qui refuse les doublons.
+        # Les index accélèrent les filtres par source, par IP et par type.
         self.conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS events (
@@ -95,6 +100,8 @@ class Storage:
     # -- Événements ---------------------------------------------------------
     def insert_events(self, events: list[Event]) -> int:
         """Insère les événements et renvoie le nombre réellement ajoutés."""
+        # OR IGNORE : si l'empreinte existe déjà, SQLite saute la ligne sans erreur.
+        # Les "?" sont remplis par SQLite, on ne colle jamais une valeur à la main.
         placeholders = ", ".join(["?"] * (len(_EVENT_COLUMNS) + 1))
         sql = (
             f"INSERT OR IGNORE INTO events (event_hash, {', '.join(_EVENT_COLUMNS)}) "
@@ -115,6 +122,8 @@ class Storage:
             values += [getattr(e, name) for name in _EVENT_COLUMNS[1:]]
             rows.append(values)
 
+        # total_changes compte les lignes vraiment écrites. La différence entre
+        # avant et après donne donc le nombre de nouveaux événements.
         before = self.conn.total_changes
         self.conn.executemany(sql, rows)
         self.conn.commit()
@@ -127,6 +136,9 @@ class Storage:
 
     def query_events(self, source=None, event_type=None, src_ip=None, limit=None):
         """Filtre les événements par source, type et IP (F4). Requête paramétrée."""
+        # On ajoute un morceau de WHERE par filtre demandé, mais les valeurs partent
+        # à part, dans params. Si quelqu'un tape ' OR 1=1 dans un filtre, SQLite le
+        # prend pour du texte et ne trouve rien.
         clauses, params = [], []
         if source:
             clauses.append("source = ?"); params.append(source)
@@ -156,6 +168,8 @@ class Storage:
     # -- Alertes ------------------------------------------------------------
     def replace_alerts(self, alerts: list[Alert]) -> None:
         """Remplace toutes les alertes (la détection recalcule tout à chaque fois)."""
+        # On efface avant de réécrire, sinon relancer detect mettrait chaque alerte
+        # en double.
         self.conn.execute("DELETE FROM alerts")
         sql = (
             f"INSERT INTO alerts ({', '.join(_ALERT_COLUMNS)}) "
@@ -174,6 +188,7 @@ class Storage:
 
     def query_alerts(self, severity=None, rule_id=None, src_ip=None):
         """Filtre les alertes par sévérité, règle et IP (F4). Requête paramétrée."""
+        # Même principe que query_events : les filtres du site passent par des "?".
         clauses, params = [], []
         if severity:
             clauses.append("severity = ?"); params.append(severity)
@@ -216,6 +231,8 @@ def _row_to_alert(row: sqlite3.Row) -> Alert:
 
 
 def _row_to_event(row: sqlite3.Row) -> Event:
+    # La base garde les dates en texte. On refait de vraies dates, sinon les règles
+    # ne pourraient pas calculer un écart en secondes.
     return Event(
         timestamp=timeutils.parse_firewall_time(row["timestamp"]),
         source=row["source"], event_type=row["event_type"], raw=row["raw"],

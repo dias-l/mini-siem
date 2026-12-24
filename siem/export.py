@@ -18,6 +18,9 @@ _FIELDS = [
 
 
 def alert_to_dict(alert: Alert) -> dict:
+    # json ne sait pas écrire un objet Alert, il lui faut un dictionnaire.
+    # Les dates deviennent du texte en UTC, et None deviendra null dans le fichier.
+    # Le site web utilise aussi cette fonction, donc les deux donnent la même chose.
     return {
         "rule_id": alert.rule_id,
         "severity": alert.severity,
@@ -33,10 +36,13 @@ def alert_to_dict(alert: Alert) -> dict:
 
 def alerts_to_json(alerts: list[Alert]) -> str:
     data = [alert_to_dict(a) for a in alerts]
+    # ensure_ascii=False garde les accents lisibles (é et pas \u00e9).
     return json.dumps(data, ensure_ascii=False, indent=2)
 
 
 def export_alerts(alerts: list[Alert], path: str | Path) -> None:
+    # Les alertes arrivent déjà triées par date, c'est la base qui s'en charge.
+    # Ici on crée le dossier output s'il n'existe pas, puis on écrit le fichier.
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(alerts_to_json(alerts), encoding="utf-8")

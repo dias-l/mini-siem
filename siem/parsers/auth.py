@@ -47,6 +47,8 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
     events: list[Event] = []
     stats = SourceStats(source="ssh")
 
+    # errors="replace" : un caractère illisible est remplacé au lieu de faire
+    # planter la lecture. On lit ligne par ligne, sans charger tout le fichier.
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             stats.lines_read += 1
@@ -54,6 +56,8 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
             if raw.strip() == "":
                 continue  # ligne vide : ignorée
 
+            # Si la ligne n'a pas le début attendu, on la compte comme corrompue et
+            # on continue. Une ligne abîmée ne doit jamais arrêter le programme.
             m = _PREFIX.match(raw)
             if not m:
                 stats.corrupted += 1
@@ -70,6 +74,8 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
                 continue
             host = m.group("host")
 
+            # On regarde quel programme a écrit la ligne : sshd pour les connexions,
+            # sudo pour les commandes lancées en administrateur.
             if proc == "sshd":
                 fm = _FAILED.match(msg)
                 if fm:
@@ -91,8 +97,11 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
                     stats.events += 1
                     continue
                 # autres lignes sshd : ignorées
+                # "Invalid user bob" en fait partie exprès : le même essai a aussi sa
+                # ligne "Failed password", on le compterait deux fois.
 
             elif proc == "sudo":
+                # Pas d'IP ici : sudo se lance sur la machine, pas à distance.
                 sm = _SUDO.match(msg)
                 if sm:
                     events.append(Event(

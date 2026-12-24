@@ -12,6 +12,8 @@ def run_detection(config: Config, events: list[Event]) -> list[Alert]:
     """Applique toutes les règles et corrélations, renvoie les alertes triées
     par ``first_seen``."""
     # F5 : la liste blanche est ignorée par toutes les règles.
+    # On la retire une seule fois, ici, avant tout le reste. Comme ça, aucune
+    # règle ne peut l'oublier.
     whitelist = config.whitelist
     events = [e for e in events if e.src_ip not in whitelist]
 
@@ -23,6 +25,8 @@ def run_detection(config: Config, events: list[Event]) -> list[Alert]:
     r4 = rules.detect_r4(events, config)
     r5 = rules.detect_r5(events, threat_intel)
 
+    # C1 et C2 passent en dernier, car elles partent des alertes déjà trouvées
+    # par R1, R2 et R3.
     ssh_success = [e for e in events if e.event_type == "ssh_success"]
     c1 = correlate_c1(r1, ssh_success, config)
     c2 = correlate_c2(r2, r3, config)

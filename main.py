@@ -47,6 +47,8 @@ def print_summary(stats_list: list[SourceStats]) -> None:
 
 
 def cmd_ingest(config: Config, reset: bool = False) -> None:
+    # Étape 1 : on lit les trois fichiers de logs, on met tout au même format,
+    # puis on range le résultat dans la base SQLite.
     events, stats = parse_all(config)
     print_summary(stats)
     print(f"\n{len(events)} événements normalisés.")
@@ -55,6 +57,8 @@ def cmd_ingest(config: Config, reset: bool = False) -> None:
         if reset:
             store.clear_events()
             print("Base vidée avant l'analyse.")
+        # Un événement déjà en base n'est pas ajouté une deuxième fois. C'est pour
+        # ça qu'on voit "0 nouveaux" quand on relance ingest sur les mêmes logs.
         inserted = store.insert_events(events)
         total = sum(store.count_events_by_source().values())
     print(f"{inserted} nouveaux événements stockés "
@@ -62,6 +66,8 @@ def cmd_ingest(config: Config, reset: bool = False) -> None:
 
 
 def cmd_detect(config: Config) -> None:
+    # Étape 2 : la détection ne relit pas les fichiers de logs, elle part de ce
+    # qui est déjà en base. Il faut donc avoir lancé ingest avant.
     with Storage(config.path("database")) as store:
         events = store.get_events()
         alerts = run_detection(config, events)
@@ -74,6 +80,8 @@ def cmd_detect(config: Config) -> None:
 
 
 def cmd_report(config: Config) -> None:
+    # Étape 3 : on écrit dans le fichier JSON les alertes trouvées par detect.
+    # Rien n'est recalculé ici.
     out = config.path("output")
     with Storage(config.path("database")) as store:
         alerts = store.get_alerts()           # triées par first_seen
@@ -92,11 +100,15 @@ def cmd_run(config: Config) -> None:
 
 
 def cmd_dashboard(config: Config) -> None:
+    # Flask est chargé ici et pas en haut du fichier, parce que seule cette
+    # commande en a besoin.
     from siem.dashboard.app import create_app
 
     app = create_app(config)
     print("Tableau de bord sur http://127.0.0.1:5000  (Ctrl+C pour arrêter)")
     # NF5 : écoute locale uniquement, mode debug désactivé.
+    # Avec 127.0.0.1, seul cet ordinateur peut ouvrir le site. Le mode debug
+    # montrerait le code en cas d'erreur, donc on le laisse coupé.
     app.run(host="127.0.0.1", port=5000, debug=False)
 
 
@@ -109,6 +121,8 @@ def main() -> None:
     args = parser.parse_args()
     config = Config.load(ROOT / "config.yaml")
 
+    # Chaque mot tapé dans le terminal correspond à une fonction. Ce dictionnaire
+    # remplace une longue suite de if / elif.
     commands = {
         "ingest": cmd_ingest,
         "detect": cmd_detect,

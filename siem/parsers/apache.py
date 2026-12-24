@@ -44,6 +44,8 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
             if raw.strip() == "":
                 continue
 
+            # match renvoie None si la ligne n'a pas la forme attendue. On la
+            # compte alors comme corrompue et on passe à la suivante.
             m = _COMBINED.match(raw)
             if not m:
                 stats.corrupted += 1
@@ -63,6 +65,8 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
                 continue
 
             byte_field = m.group("bytes")
+            # L'URL est rangée telle quelle, encore encodée. C'est la règle R3 qui
+            # la décode, et on garde ainsi une trace exacte de ce qui a été envoyé.
             events.append(Event(
                 timestamp=ts, source="web", event_type="web_request", raw=raw,
                 src_ip=m.group("ip"),

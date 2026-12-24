@@ -18,6 +18,7 @@ from ..models import Event, SourceStats
 
 def _valid_ip(value: str) -> bool:
     try:
+        # C'est Python qui vérifie : 999.1.1.1 est refusée, une IPv6 est acceptée.
         ipaddress.ip_address(value)
         return True
     except ValueError:
@@ -47,6 +48,8 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
                 stats.corrupted += 1
                 continue
 
+            # On contrôle les champs avant de créer l'événement. Un seul champ faux
+            # et la ligne est comptée comme corrompue.
             ts_s, action, protocol, src_ip, src_port, dst_ip, dst_port, nbytes = parts
             if (
                 action not in ("ALLOW", "DENY")
@@ -63,6 +66,8 @@ def parse(path: str | Path, config: Config) -> tuple[list[Event], SourceStats]:
                 stats.corrupted += 1
                 continue
 
+            # ALLOW ou DENY donne le type de l'événement. La règle R2 (scan de
+            # ports) ne regarde que les firewall_deny.
             events.append(Event(
                 timestamp=ts, source="firewall",
                 event_type="firewall_allow" if action == "ALLOW" else "firewall_deny",

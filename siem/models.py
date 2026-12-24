@@ -10,6 +10,8 @@ from datetime import datetime
 from typing import Optional
 
 
+# Une ligne SSH, une requête web et une ligne de pare-feu deviennent toutes un
+# Event. La base et les règles n'ont donc qu'un seul format à connaître.
 @dataclass
 class Event:
     # Champs communs
@@ -71,4 +73,5 @@ class SourceStats:
     def ignored(self) -> int:
         """Lignes lues qui ne sont ni des événements ni des lignes corrompues
         (lignes vides, en-tête CSV, lignes valides mais non pertinentes)."""
+        # On la calcule par soustraction, comme ça le total tombe toujours juste.
         return self.lines_read - self.events - self.corrupted

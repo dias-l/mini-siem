@@ -23,6 +23,8 @@ MONTHS = {
 
 def parse_syslog_time(mon: str, day: str, hms: str, year: int, offset_hours: int) -> datetime:
     """auth.log : construit la date locale puis la convertit en UTC."""
+    # auth.log ne donne ni l'année ni le fuseau : les deux viennent de config.yaml.
+    # Exemple avec +2 h : 08:14 dans le log devient 06:14 en UTC.
     hour, minute, second = (int(x) for x in hms.split(":"))
     local_tz = timezone(timedelta(hours=offset_hours))
     dt = datetime(year, MONTHS[mon], int(day), hour, minute, second, tzinfo=local_tz)
@@ -41,6 +43,8 @@ def parse_apache_time(value: str) -> datetime:
     if not m:
         raise ValueError(f"date apache invalide : {value!r}")
     off = m.group("off")                       # ex. "+0200" ou "-0230"
+    # On remet le signe devant les minutes aussi. Sans ça, "-0230" donnerait
+    # -2 h + 30 min au lieu de -2 h 30.
     tz = timezone(timedelta(hours=int(off[:3]), minutes=int(off[0] + off[3:])))
     dt = datetime(
         int(m.group("year")), MONTHS[m.group("mon")], int(m.group("day")),
@@ -51,10 +55,14 @@ def parse_apache_time(value: str) -> datetime:
 
 def parse_firewall_time(value: str) -> datetime:
     """firewall : ``2026-10-12T06:00:12Z`` -> datetime UTC."""
+    # Le Z à la fin veut dire UTC. Il n'y a pas de calcul à faire, on précise juste
+    # à Python que cette date est déjà en UTC.
     dt = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
     return dt.replace(tzinfo=timezone.utc)
 
 
 def to_iso_z(dt: datetime) -> str:
     """Formate une date UTC en ``2026-10-12T13:24:13Z`` pour l'export/SQLite."""
+    # Avantage de ce format : trié comme du texte, il est aussi dans l'ordre des
+    # dates. C'est ce qui permet le ORDER BY timestamp dans la base.
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

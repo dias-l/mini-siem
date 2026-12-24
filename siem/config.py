@@ -26,6 +26,8 @@ class Config:
     def load(cls, path: str | Path = "config.yaml") -> "Config":
         path = Path(path)
         with open(path, encoding="utf-8") as f:
+            # safe_load et pas load : un fichier YAML piégé peut faire exécuter
+            # du code, safe_load n'accepte que des données simples.
             data = yaml.safe_load(f)
         return cls(data, path.resolve().parent)
 
@@ -39,6 +41,8 @@ class Config:
     # -- Raccourcis fréquents ----------------------------------------------
     def path(self, key: str) -> Path:
         """Retourne un chemin de la section ``paths`` résolu en absolu."""
+        # On part du dossier de config.yaml et pas du dossier ouvert dans le
+        # terminal. Le programme marche donc peu importe d'où on le lance.
         return (self.base_dir / self._data["paths"][key]).resolve()
 
     @property

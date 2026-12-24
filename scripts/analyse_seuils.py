@@ -28,6 +28,8 @@ VARIANTS = {
 
 
 def config_with(base: Config, section, rule, key, value) -> Config:
+    # On change le seuil sur une copie, sinon chaque essai modifierait la config
+    # utilisée par les suivants.
     data = copy.deepcopy(base._data)
     data[section][rule][key] = value
     return Config(data, base.base_dir)
@@ -43,6 +45,8 @@ def main() -> None:
         print(f"=== {rule_id} — paramètre '{key}' (défaut : {default}) ===")
         print(f"{'seuil':>8} | {rule_id + ' alertes':>12} | total alertes")
         print("-" * 40)
+        # Les logs sont lus une seule fois au début. Pour chaque valeur, on relance
+        # seulement la détection.
         for value in values:
             cfg = config_with(base, section, rule, key, value)
             alerts = run_detection(cfg, events)

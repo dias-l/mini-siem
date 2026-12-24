@@ -36,6 +36,9 @@ def find_bursts(
     ``events`` doit être trié par timestamp croissant.
     Retourne la liste des rafales, chacune étant la liste de ses événements.
     """
+    # Cette fonction sert à R1, R2 et R4. C'est la règle qui dit quand le seuil est
+    # atteint (meets_threshold) : R1 et R4 comptent les événements, R2 compte les
+    # ports différents.
     n = len(events)
     ts = [e.timestamp for e in events]
     bursts: list[list[Event]] = []
@@ -47,9 +50,13 @@ def find_bursts(
         j = start
         trigger = burst_start = None
         for i in range(start, n):
+            # i avance d'un événement à chaque tour. j suit derrière et laisse
+            # tomber ceux qui sont trop vieux pour tenir dans la fenêtre.
             while (ts[i] - ts[j]).total_seconds() > window_seconds:
                 j += 1
             if meets_threshold(events[j:i + 1]):
+                # Seuil atteint. La rafale commence à j et pas à i, sinon on
+                # oublierait les premiers essais de l'attaque.
                 trigger, burst_start = i, j
                 break
 
@@ -58,6 +65,8 @@ def find_bursts(
 
         # 2) Prolongation : tant que l'écart avec le dernier événement de la
         #    rafale reste <= window_seconds.
+        # On compare toujours au dernier événement, pas au premier. C'est ce qui
+        # fait qu'une attaque de 500 essais donne une seule alerte.
         last = trigger
         k = trigger + 1
         while k < n and (ts[k] - ts[last]).total_seconds() <= window_seconds:
