@@ -59,6 +59,13 @@ python main.py run
 python main.py dashboard
 ```
 
+- **Analyse** : taper seulement `python main.py run`, qui fait `ingest`, `detect`
+  et `report` à la suite. Si on les lance plutôt une par une sur des logs déjà
+  analysés, `ingest` affiche « 0 nouveaux événements ». C'est normal : ils sont
+  déjà dans `siem.db`.
+- **Site** : taper `python main.py dashboard` et ouvrir l'adresse dans un
+  navigateur, puis faire Ctrl+C pour l'arrêter avant de continuer.
+
 Les logs sont lus dans `data/logs/` et `data/threat_intel/`.
 La configuration (seuils, fenêtres, signatures, liste blanche) se trouve dans
 `config.yaml`.
@@ -80,6 +87,8 @@ de 2026 ou ne sont pas en UTC+2, adapter la section `parsing` de `config.yaml`.
 ```bash
 pytest   # 75 tests (analyseurs, stockage, règles, corrélation, site, commandes)
 ```
+
+Le résultat doit finir par `75 passed`.
 
 ## Analyse de sensibilité des seuils
 
