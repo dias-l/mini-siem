@@ -12,13 +12,31 @@ un tableau de bord Flask.
 
 ## Installation
 
-```bash
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# Linux / macOS
-source .venv/bin/activate
+Récupérer le projet, puis entrer dans son dossier, celui qui contient `main.py` :
 
+```bash
+git clone https://github.com/dias-l/mini-siem.git
+cd mini-siem
+```
+
+Si le projet est déjà sur l'ordinateur, taper seulement `cd` suivi du chemin de
+ce dossier.
+
+Taper ensuite les commandes de son système.
+
+Windows :
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Linux ou macOS :
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
